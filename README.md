@@ -1,0 +1,22 @@
+# Financial Planning Alam & Icha (Google Apps Script + Google Sheets)
+
+Database = Google Sheets. Aplikasi = Apps Script Web App.
+
+## Cara pasang (±5 menit)
+1. Buat Google Spreadsheet baru (mis. "DB Finplan Keluarga").
+2. Menu **Extensions → Apps Script**.
+3. Buat file: `Code.gs` (isi dari `Code.gs`), `Index.html` (isi dari `Index.html`).
+   Di Project Settings centang **Show "appsscript.json" manifest file**, lalu isi dengan `appsscript.json`.
+4. Pilih fungsi `setup` → **Run** (izinkan akses). Ini membuat sheet: Berangkas, Pendapatan, Kantong, Mutasi, Pengaturan.
+5. **Deploy → New deployment → Web app**. Execute as: *User accessing the web app*, Who has access: *Anyone with Google account*.
+6. **Share spreadsheet** ke email Icha (Editor). Hanya yang punya akses spreadsheet yang bisa memakai app.
+7. Buka URL web app, bagikan ke Icha. Setiap pengguna menyetujui izin sekali.
+
+Ubah jenis pendapatan / kategori pengeluaran lewat sheet **Pengaturan**.
+
+## Konsep
+- **Berangkas** (Alam, Icha, Keluarga): tempat pendapatan masuk. Saat tambah pendapatan, ketiganya langsung tampil dan kamu atur persentasenya (harus 100%); sisa pembulatan masuk ke Keluarga.
+- **Kantong**: amplop milik satu berangkas, **target opsional** (mis. Liburan Rp 5 jt dari Berangkas Alam).
+- Aksi kantong: **Setor** (berangkas → kantong), **Belanja** (dari kantong), **Tarik** (kantong → berangkas). Ada juga **pengeluaran langsung** dari berangkas.
+- Saldo tidak boleh minus; menghapus transaksi yang membuat saldo minus ditolak.
+- Dashboard: KPI, kartu per berangkas, grafik bulanan, per kategori, per jenis pendapatan, progres target. Filter: periode, berangkas, jenis pendapatan.
