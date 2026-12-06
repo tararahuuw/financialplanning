@@ -12,7 +12,8 @@
  * Saldo berangkas = alokasi pendapatan - setor ke kantong + tarik dari kantong - belanja langsung
  * Saldo kantong   = setor - tarik - belanja dari kantong
  * Hutang antar berangkas: kreditur -pokok, debitur +pokok; cicilan membalik arah (pokok saja).
- * Hutang eksternal: debitur +pokok (jika uang masuk ke berangkas); cicilan: debitur -(pokok+bunga).
+ * Hutang eksternal: debitur +pokok (jika uang masuk ke berangkas); cicilan: berangkas SUMBER -(pokok+bunga).
+ * Cicilan antar berangkas: berangkas SUMBER -pokok, berangkas kreditur +pokok. Sumber default = debitur.
  */
 
 var HEADERS = {
@@ -26,7 +27,7 @@ var HEADERS = {
   Pengaturan: ['tipe', 'nilai'],
   Hutang: ['id', 'tanggal', 'debitur', 'kreditur_tipe', 'kreditur', 'jenis_kreditur', 'pokok',
     'masuk_ke_berangkas', 'bunga_pct', 'jatuh_tempo', 'catatan', 'dicatat_oleh', 'dibuat'],
-  CicilanHutang: ['id', 'tanggal', 'hutang_id', 'pokok', 'bunga', 'catatan', 'dicatat_oleh', 'dibuat']
+  CicilanHutang: ['id', 'tanggal', 'hutang_id', 'pokok', 'bunga', 'catatan', 'dicatat_oleh', 'dibuat', 'sumber']
 };
 var TEXT_COLS = { Pendapatan: [2], Mutasi: [2], Hutang: [2, 10], CicilanHutang: [2] };
 var JENIS_KREDITUR = ['Bank', 'Exchange Crypto', 'Fintech / Pinjol', 'Keluarga / Teman', 'Lainnya'];
@@ -97,6 +98,9 @@ function getSS_() {
 function getSheet_(name) {
   var ss = getSS_();
   var sh = ss.getSheetByName(name);
+  if (sh && name === 'CicilanHutang' && typeof sh.getLastColumn === 'function' && sh.getLastColumn() < HEADERS[name].length) {
+    sh.getRange(1, 1, 1, HEADERS[name].length).setValues([HEADERS[name]]); // migrasi: kolom 'sumber'
+  }
   if (!sh) {
     sh = ss.insertSheet(name);
     var h = HEADERS[name];
@@ -217,7 +221,7 @@ function computeBalances_(d) {
   d.cic.forEach(function (c) {
     var h = hMap[c.hutang_id];
     if (!h) return;
-    bSaldo[h.debitur] -= num_(c.pokok) + num_(c.bunga);
+    bSaldo[c.sumber || h.debitur] -= num_(c.pokok) + num_(c.bunga);
     if (h.kreditur_tipe === 'berangkas') bSaldo[h.kreditur] += num_(c.pokok);
   });
   return { berangkas: bSaldo, kantong: kSaldo, kantongMap: kMap };
@@ -301,17 +305,17 @@ function getDashboard(f) {
   // --- bunga & biaya cicilan = pengeluaran milik berangkas debitur
   var cicF = cic.filter(function (c) {
     var h = hMap[c.hutang_id];
-    return h && inRange(c.tanggal) && (!bf || h.debitur === bf || (h.kreditur_tipe === 'berangkas' && h.kreditur === bf));
+    return h && inRange(c.tanggal) && (!bf || h.debitur === bf || c.sumber === bf || (h.kreditur_tipe === 'berangkas' && h.kreditur === bf));
   });
   cicF.forEach(function (c) {
-    var h = hMap[c.hutang_id], b = num_(c.bunga);
-    if (b > 0 && (!bf || h.debitur === bf)) {
+    var h = hMap[c.hutang_id], b = num_(c.bunga), src = c.sumber || h.debitur;
+    if (b > 0 && (!bf || src === bf)) {
       var mo = c.tanggal.substring(0, 7);
       perMonth[mo] = perMonth[mo] || { income: 0, expense: 0, saving: 0 };
       totalExpense += b;
       perMonth[mo].expense += b;
       expenseByKat[KAT_BUNGA] = (expenseByKat[KAT_BUNGA] || 0) + b;
-      expenseByBerangkas[h.debitur] = (expenseByBerangkas[h.debitur] || 0) + b;
+      expenseByBerangkas[src] = (expenseByBerangkas[src] || 0) + b;
     }
   });
 
@@ -382,7 +386,7 @@ function getDashboard(f) {
     });
     cicF.forEach(function (c) {
       var h = hMap[c.hutang_id];
-      feed.push({ kind: 'CICIL', id: c.id, hutang_id: h.id, tanggal: c.tanggal, debitur: h.debitur,
+      feed.push({ kind: 'CICIL', id: c.id, hutang_id: h.id, tanggal: c.tanggal, debitur: h.debitur, sumber: c.sumber || h.debitur,
         internal: h.kreditur_tipe === 'berangkas', kreditur: krLabel_(h, namaB), jumlah: num_(c.pokok) + num_(c.bunga),
         pokok: num_(c.pokok), bunga: num_(c.bunga), catatan: c.catatan, oleh: c.dicatat_oleh, dibuat: c.dibuat });
     });
@@ -566,7 +570,7 @@ function debtView_(h, st, cic, namaB) {
     masuk: h.masuk_ke_berangkas !== 'TIDAK', bunga_pct: h.bunga_pct === '' ? '' : num_(h.bunga_pct),
     jatuh_tempo: h.jatuh_tempo || '', catatan: h.catatan, dicatat_oleh: h.dicatat_oleh,
     cicilan: cic.filter(function (c) { return c.hutang_id === h.id; })
-      .map(function (c) { return { id: c.id, tanggal: c.tanggal, pokok: num_(c.pokok), bunga: num_(c.bunga), catatan: c.catatan }; })
+      .map(function (c) { return { id: c.id, tanggal: c.tanggal, pokok: num_(c.pokok), bunga: num_(c.bunga), catatan: c.catatan, sumber: c.sumber || h.debitur }; })
       .sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : -1; })
   };
 }
@@ -606,7 +610,7 @@ function addHutang(h) {
   });
 }
 
-/** c = { hutang_id, tanggal, pokok, bunga?, catatan? } */
+/** c = { hutang_id, tanggal, pokok, bunga?, sumber? (id berangkas sumber dana, default = debitur), catatan? } */
 function addCicilan(c) {
   return withLock_(function () {
     var all = loadAll_();
@@ -618,10 +622,13 @@ function addCicilan(c) {
     if (h.kreditur_tipe === 'berangkas' && bunga > 0) throw new Error('Hutang antar berangkas tidak memakai bunga.');
     var st = debtStatus_(all.hut, all.cic)[h.id];
     if (pokok > st.sisa) throw new Error('Pembayaran pokok melebihi sisa hutang (' + st.sisa + ').');
+    var sumber = c.sumber || h.debitur;
+    if (BERANGKAS_IDS.indexOf(sumber) < 0) throw new Error('Sumber dana tidak valid.');
+    if (h.kreditur_tipe === 'berangkas' && sumber === h.kreditur) throw new Error('Sumber dana tidak boleh sama dengan berangkas pemberi pinjaman.');
     var bal = computeBalances_(all);
-    if (pokok + bunga > bal.berangkas[h.debitur]) throw new Error('Saldo bebas ' + h.debitur + ' tidak cukup (tersedia ' + bal.berangkas[h.debitur] + ').');
+    if (pokok + bunga > bal.berangkas[sumber]) throw new Error('Saldo bebas ' + sumber + ' tidak cukup (tersedia ' + bal.berangkas[sumber] + ').');
     var row = { id: uid_('cc'), tanggal: validDate_(c.tanggal), hutang_id: h.id, pokok: pokok, bunga: bunga,
-      catatan: String(c.catatan || '').substring(0, 200), dicatat_oleh: user_(), dibuat: nowIso_() };
+      catatan: String(c.catatan || '').substring(0, 200), dicatat_oleh: user_(), dibuat: nowIso_(), sumber: sumber };
     appendRow_('CicilanHutang', row);
     return row;
   });

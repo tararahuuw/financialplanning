@@ -24,6 +24,7 @@ Ubah jenis pendapatan / kategori pengeluaran lewat sheet **Pengaturan**.
 ## Hutang
 - **Antar berangkas**: mis. Berangkas Keluarga berhutang ke Berangkas Alam. Saldo bebas kreditur berkurang, debitur bertambah. Cicilan membalik arah. Tanpa bunga.
 - **Pihak luar** (bank, exchange crypto, fintech/pinjol, keluarga/teman, lainnya): uang pinjaman bisa masuk ke berangkas (default) atau tidak, mis. cicilan barang. Cicilan = pokok + bunga/biaya; bunga dihitung sebagai pengeluaran (kategori "Bunga & Biaya Pinjaman").
+- **Sumber dana cicilan** dipilih tiap kali bayar (default: berangkas yang berhutang). Hutang pihak luar: saldo berangkas sumber dipotong (pokok + bunga). Hutang antar berangkas: uang pindah dari berangkas sumber ke berangkas pemberi pinjaman (sumber tidak boleh sama dengan pemberi pinjaman). Kolom `sumber` di sheet `CicilanHutang` ditambahkan otomatis; cicilan lama dianggap dibayar oleh berangkas yang berhutang.
 - Jatuh tempo opsional dengan penanda "N hari lagi" / "Terlambat". Kekayaan bersih = total saldo - hutang pihak luar.
 - Validasi: pinjaman antar berangkas dan cicilan tidak boleh melebihi saldo bebas; pokok cicilan tidak boleh melebihi sisa; hutang yang sudah punya cicilan harus dihapus cicilannya dulu.
 - Sheet `Hutang` dan `CicilanHutang` dibuat otomatis saat pertama dipakai, tanpa perlu menjalankan `setup()` ulang.
