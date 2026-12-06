@@ -6,11 +6,14 @@
  *  - BERANGKAS : pool pendapatan (Alam, Icha, Keluarga).
  *  - KANTONG   : "amplop" pengeluaran / tabungan, milik satu berangkas, target opsional.
  *  - MUTASI    : ledger pergerakan uang (setor, tarik, belanja).
+ *  - ASET      : portofolio investasi (saham, crypto, obligasi) dengan qty, avg price, harga terkini;
+ *                INVTRX = transaksi beli/jual (avg & PnL realized), INVHARGA = snapshot bulanan untuk grafik.
  *  - HUTANG    : pinjaman antar berangkas atau ke pihak luar (bank, exchange crypto, dll),
  *                dengan CICILAN (pokok + bunga). Bunga dihitung sebagai pengeluaran.
  *
  * Saldo berangkas = alokasi pendapatan - setor ke kantong + tarik dari kantong - belanja langsung
  * Saldo kantong   = setor - tarik - belanja dari kantong
+ * Beli/jual aset (opsional pakai kas): berangkas pemilik aset -/+ nilai transaksi (kolom 'kas').
  * Hutang antar berangkas: kreditur -pokok, debitur +pokok; cicilan membalik arah (pokok saja).
  * Hutang eksternal: debitur +pokok (jika uang masuk ke berangkas); cicilan: berangkas SUMBER -(pokok+bunga).
  * Cicilan antar berangkas: berangkas SUMBER -pokok, berangkas kreditur +pokok. Sumber default = debitur.
@@ -27,9 +30,14 @@ var HEADERS = {
   Pengaturan: ['tipe', 'nilai'],
   Hutang: ['id', 'tanggal', 'debitur', 'kreditur_tipe', 'kreditur', 'jenis_kreditur', 'pokok',
     'masuk_ke_berangkas', 'bunga_pct', 'jatuh_tempo', 'catatan', 'dicatat_oleh', 'dibuat'],
-  CicilanHutang: ['id', 'tanggal', 'hutang_id', 'pokok', 'bunga', 'catatan', 'dicatat_oleh', 'dibuat', 'sumber']
+  CicilanHutang: ['id', 'tanggal', 'hutang_id', 'pokok', 'bunga', 'catatan', 'dicatat_oleh', 'dibuat', 'sumber'],
+  Aset: ['id', 'berangkas', 'kelas', 'kode', 'nama', 'satuan', 'qty', 'avg_price', 'harga', 'harga_tgl', 'status', 'dibuat'],
+  InvTrx: ['id', 'tanggal', 'aset_id', 'tipe', 'qty', 'harga', 'biaya', 'kas', 'pnl', 'pakai_kas',
+    'qty_sebelum', 'avg_sebelum', 'catatan', 'dicatat_oleh', 'dibuat'],
+  InvHarga: ['id', 'tanggal', 'aset_id', 'qty', 'avg_price', 'harga', 'trx_id', 'dibuat']
 };
-var TEXT_COLS = { Pendapatan: [2], Mutasi: [2], Hutang: [2, 10], CicilanHutang: [2] };
+var TEXT_COLS = { Pendapatan: [2], Mutasi: [2], Hutang: [2, 10], CicilanHutang: [2], Aset: [10], InvTrx: [2], InvHarga: [2] };
+var KELAS_ASET = ['Saham', 'Crypto', 'Obligasi', 'Lainnya'];
 var JENIS_KREDITUR = ['Bank', 'Exchange Crypto', 'Fintech / Pinjol', 'Keluarga / Teman', 'Lainnya'];
 var KAT_BUNGA = 'Bunga & Biaya Pinjaman';
 var SS_CACHE_ = null;
@@ -175,7 +183,8 @@ function validDate_(s) {
 
 function loadAll_() {
   return { pend: readAll_('Pendapatan'), mut: readAll_('Mutasi'), kant: readAll_('Kantong'),
-    hut: readAll_('Hutang'), cic: readAll_('CicilanHutang') };
+    hut: readAll_('Hutang'), cic: readAll_('CicilanHutang'),
+    aset: readAll_('Aset'), inv: readAll_('InvTrx'), invh: readAll_('InvHarga') };
 }
 
 /** Sisa & terbayar tiap hutang: { id: {dibayar, sisa} } */
@@ -224,6 +233,12 @@ function computeBalances_(d) {
     bSaldo[c.sumber || h.debitur] -= num_(c.pokok) + num_(c.bunga);
     if (h.kreditur_tipe === 'berangkas') bSaldo[h.kreditur] += num_(c.pokok);
   });
+  var aMap = {};
+  d.aset.forEach(function (a) { aMap[a.id] = a; });
+  d.inv.forEach(function (t) {
+    var a = aMap[t.aset_id];
+    if (a) bSaldo[a.berangkas] += num_(t.kas);
+  });
   return { berangkas: bSaldo, kantong: kSaldo, kantongMap: kMap };
 }
 
@@ -246,6 +261,7 @@ function getBootstrap() {
     jenisPendapatan: pengaturan.filter(function (x) { return x.tipe === 'jenis_pendapatan'; }).map(function (x) { return x.nilai; }),
     kategoriPengeluaran: pengaturan.filter(function (x) { return x.tipe === 'kategori_pengeluaran'; }).map(function (x) { return x.nilai; }),
     jenisKreditur: JENIS_KREDITUR,
+    kelasAset: KELAS_ASET,
     katBunga: KAT_BUNGA,
     spreadsheetUrl: getSS_().getUrl()
   };
@@ -329,6 +345,9 @@ function getDashboard(f) {
     if (h.kreditur_tipe === 'berangkas') { sisaInt += sisa; perB[h.kreditur].piutang += sisa; } else sisaEks += sisa;
     perB[h.debitur].hutang += sisa;
   });
+  var invByB = { alam: 0, icha: 0, keluarga: 0 };
+  all.aset.forEach(function (a) { invByB[a.berangkas] += num_(a.qty) * num_(a.harga); });
+  var investasi = investasiView_(all, namaB, bf);
   var hutangList = hut.map(function (h) { return debtView_(h, hs[h.id], cic, namaB); });
   hutangList.sort(function (a, b) {
     if (a.status !== b.status) return a.status === 'aktif' ? -1 : 1;
@@ -347,7 +366,7 @@ function getDashboard(f) {
       id: id, saldoBebas: bal.berangkas[id], saldoKantong: kantongTotal,
       totalSaldo: bal.berangkas[id] + kantongTotal,
       pendapatanPeriode: inc, pengeluaranPeriode: expenseByBerangkas[id] || 0,
-      hutang: perB[id].hutang, piutang: perB[id].piutang
+      hutang: perB[id].hutang, piutang: perB[id].piutang, investasi: Math.round(invByB[id])
     };
   });
 
@@ -391,12 +410,27 @@ function getDashboard(f) {
         pokok: num_(c.pokok), bunga: num_(c.bunga), catatan: c.catatan, oleh: c.dicatat_oleh, dibuat: c.dibuat });
     });
   }
+  if (!f.jenis || f.jenis === 'all') {
+    var aMapF = {};
+    all.aset.forEach(function (a) { aMapF[a.id] = a; });
+    all.inv.forEach(function (t) {
+      var a = aMapF[t.aset_id];
+      if (!a || !inRange(t.tanggal) || (bf && a.berangkas !== bf)) return;
+      feed.push({ kind: 'INV', id: 'feed_' + t.id, trx_id: t.id, aset_id: a.id, tanggal: t.tanggal, tipe: t.tipe, kode: a.kode, nama: a.nama,
+        satuan: a.satuan, qty: num_(t.qty), harga: num_(t.harga), biaya: num_(t.biaya), pnl: num_(t.pnl), berangkas: a.berangkas,
+        pakai_kas: t.pakai_kas === 'YA', jumlah: Math.round(num_(t.qty) * num_(t.harga)), catatan: t.catatan, oleh: t.dicatat_oleh, dibuat: t.dibuat });
+    });
+  }
   feed.sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : (a.dibuat < b.dibuat ? 1 : -1); });
 
   var totalAll = berangkasCards.reduce(function (a, b) { return a + b.totalSaldo; }, 0);
-  var kekayaanBersih = bf
-    ? berangkasCards.filter(function (b) { return b.id === bf; })[0].totalSaldo - perB[bf].hutang + perB[bf].piutang
-    : totalAll - sisaEks;
+  var neraca = bf
+    ? { kas: berangkasCards.filter(function (b) { return b.id === bf; })[0].totalSaldo, investasi: investasi.ringkasan.nilai,
+        piutang: perB[bf].piutang, hutang: perB[bf].hutang }
+    : { kas: totalAll, investasi: investasi.ringkasan.nilai, piutang: 0, hutang: sisaEks };
+  neraca.aset = neraca.kas + neraca.investasi + neraca.piutang;
+  neraca.bersih = neraca.aset - neraca.hutang;
+  var kekayaanBersih = neraca.bersih;
   var months = Object.keys(perMonth).sort();
   return {
     summary: {
@@ -409,6 +443,8 @@ function getDashboard(f) {
     },
     hutang: { eksternal: sisaEks, internal: sisaInt, aktif: aktif, perBerangkas: perB },
     hutangList: hutangList,
+    investasi: investasi,
+    neraca: neraca,
     berangkas: berangkasCards,
     kantong: kantongList,
     bulanan: months.map(function (m) { return { bulan: m, pendapatan: perMonth[m].income, pengeluaran: perMonth[m].expense, ditabung: perMonth[m].saving }; }),
@@ -657,6 +693,236 @@ function deleteCicilan(id) {
     all.cic = all.cic.filter(function (x) { return x.id !== id; });
     assertNonNegative_(computeBalances_(all));
     sh.deleteRow(idx);
+    return true;
+  });
+}
+
+/* ============================ INVESTASI ============================ */
+
+function r8_(x) { return Math.round(x * 1e8) / 1e8; }
+
+function lastDayKey_(m) { return m + '-31'; }
+
+/** Ringkasan portofolio. bf = filter berangkas pemilik (opsional). */
+function investasiView_(all, namaB, bf) {
+  var trxBy = {}, hBy = {};
+  all.inv.forEach(function (t) { (trxBy[t.aset_id] = trxBy[t.aset_id] || []).push(t); });
+  all.invh.forEach(function (h) { (hBy[h.aset_id] = hBy[h.aset_id] || []).push(h); });
+  var src = all.aset.filter(function (a) { return !bf || a.berangkas === bf; });
+  var list = src.map(function (a) {
+    var q = num_(a.qty), avg = num_(a.avg_price), p = num_(a.harga), nilai = q * p, modal = q * avg;
+    var tr = (trxBy[a.id] || []).slice().sort(function (x, y) { return x.dibuat < y.dibuat ? 1 : -1; });
+    var real = 0;
+    tr.forEach(function (t) { real += num_(t.pnl); });
+    var hist = (hBy[a.id] || []).slice().sort(function (x, y) { return x.tanggal < y.tanggal ? -1 : x.tanggal > y.tanggal ? 1 : (x.dibuat < y.dibuat ? -1 : 1); })
+      .map(function (h) { return { t: h.tanggal, h: num_(h.harga), q: num_(h.qty), a: num_(h.avg_price) }; });
+    return {
+      id: a.id, berangkas: a.berangkas, berangkas_nama: namaB[a.berangkas] || a.berangkas, kelas: a.kelas, kode: a.kode, nama: a.nama,
+      satuan: a.satuan, qty: q, avg: avg, harga: p, harga_tgl: a.harga_tgl, status: q > 0 ? 'aktif' : 'tutup',
+      nilai: Math.round(nilai), modal: Math.round(modal), pnl: Math.round(nilai - modal),
+      pnl_pct: modal > 0 ? Math.round((nilai / modal - 1) * 10000) / 100 : null, realized: Math.round(real), hist: hist,
+      trx: tr.slice(0, 30).map(function (t) {
+        return { id: t.id, tanggal: t.tanggal, tipe: t.tipe, qty: num_(t.qty), harga: num_(t.harga), biaya: num_(t.biaya),
+          kas: num_(t.kas), pnl: num_(t.pnl), pakai_kas: t.pakai_kas === 'YA', catatan: t.catatan,
+          terakhir: t.id === tr[0].id };
+      })
+    };
+  });
+  list.sort(function (a, b) { return a.status !== b.status ? (a.status === 'aktif' ? -1 : 1) : b.nilai - a.nilai; });
+
+  var nilai = 0, modal = 0, real = 0, perKelas = {};
+  list.forEach(function (a) {
+    nilai += a.nilai; modal += a.modal; real += a.realized;
+    if (a.status === 'aktif' || a.realized !== 0) {
+      var k = perKelas[a.kelas] = perKelas[a.kelas] || { nilai: 0, modal: 0, pnl: 0 };
+      k.nilai += a.nilai; k.modal += a.modal; k.pnl += a.pnl;
+    }
+  });
+
+  // seri bulanan: nilai & modal dari snapshot terakhir <= akhir bulan
+  var minM = null;
+  list.forEach(function (a) { if (a.hist.length) { var m = a.hist[0].t.substring(0, 7); if (!minM || m < minM) minM = m; } });
+  var seri = [];
+  if (minM) {
+    var now = new Date(), cur = now.getFullYear() * 12 + now.getMonth();
+    var p0 = minM.split('-'), start = Math.max(+p0[0] * 12 + (+p0[1] - 1), cur - 35);
+    for (var mi = start; mi <= cur; mi++) {
+      var key = Math.floor(mi / 12) + '-' + ('0' + (mi % 12 + 1)).slice(-2), end = lastDayKey_(key), nv = 0, md = 0, rl = 0, has = false;
+      list.forEach(function (a) {
+        var snap = null;
+        for (var i = 0; i < a.hist.length; i++) { if (a.hist[i].t <= end) snap = a.hist[i]; else break; }
+        if (snap) { has = true; nv += snap.q * snap.h; md += snap.q * snap.a; }
+        (trxBy[a.id] || []).forEach(function (t) { if (t.tanggal <= end) rl += num_(t.pnl); });
+      });
+      if (has) seri.push({ bulan: key, nilai: Math.round(nv), modal: Math.round(md), realized: Math.round(rl) });
+    }
+  }
+  return {
+    aset: list,
+    ringkasan: { nilai: nilai, modal: modal, pnl: nilai - modal, pnl_pct: modal > 0 ? Math.round((nilai / modal - 1) * 10000) / 100 : null,
+      realized: real, total_pnl: nilai - modal + real },
+    perKelas: perKelas,
+    seri: seri
+  };
+}
+
+function upsertSnapshot_(asetId, tanggal, qty, avg, harga, trxId) {
+  var sh = getSheet_('InvHarga'), rows = readAll_('InvHarga'), idx = -1;
+  if (!trxId) {
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].aset_id === asetId && rows[i].tanggal === tanggal && !rows[i].trx_id) { idx = i + 2; break; }
+    }
+  }
+  if (idx > 0) {
+    sh.getRange(idx, 4).setValue(qty); sh.getRange(idx, 5).setValue(avg); sh.getRange(idx, 6).setValue(harga);
+  } else {
+    appendRow_('InvHarga', { id: uid_('ih'), tanggal: tanggal, aset_id: asetId, qty: qty, avg_price: avg, harga: harga, trx_id: trxId || '', dibuat: nowIso_() });
+  }
+}
+
+function deleteRowsWhere_(name, pred) {
+  var sh = getSheet_(name), rows = readAll_(name), idx = [];
+  rows.forEach(function (r, i) { if (pred(r)) idx.push(i + 2); });
+  idx.sort(function (a, b) { return b - a; }).forEach(function (i) { sh.deleteRow(i); });
+}
+
+function kodeOk_(k) { return String(k || '').trim().toUpperCase().replace(/\s+/g, '').substring(0, 14); }
+
+/**
+ * a = { berangkas, kelas, kode, nama?, satuan?, tanggal, qty?, avg_price?, harga? }
+ * Posisi awal (qty/avg) dicatat sebagai saldo pembuka: tidak menyentuh saldo berangkas.
+ */
+function addAset(a) {
+  return withLock_(function () {
+    if (BERANGKAS_IDS.indexOf(a.berangkas) < 0) throw new Error('Berangkas pemilik tidak valid.');
+    if (KELAS_ASET.indexOf(a.kelas) < 0) throw new Error('Kelas aset tidak valid.');
+    var kode = kodeOk_(a.kode);
+    if (!kode) throw new Error('Kode/simbol aset wajib diisi.');
+    var qty = r8_(num_(a.qty)), avg = num_(a.avg_price), harga = num_(a.harga);
+    if (qty < 0 || avg < 0 || harga < 0) throw new Error('Nilai tidak boleh negatif.');
+    if (qty > 0 && avg <= 0) throw new Error('Isi harga rata-rata untuk posisi awal.');
+    if (qty > 0 && harga <= 0) harga = avg;
+    var tgl = validDate_(a.tanggal);
+    var dup = readAll_('Aset').filter(function (x) { return x.kode === kode && x.berangkas === a.berangkas; })[0];
+    if (dup) throw new Error('Aset ' + kode + ' sudah ada di berangkas ini. Gunakan Beli untuk menambah posisi.');
+    var row = { id: uid_('as'), berangkas: a.berangkas, kelas: a.kelas, kode: kode, nama: String(a.nama || kode).trim().substring(0, 60),
+      satuan: String(a.satuan || 'unit').trim().substring(0, 12), qty: qty, avg_price: avg, harga: harga, harga_tgl: tgl, status: 'aktif', dibuat: nowIso_() };
+    appendRow_('Aset', row);
+    if (qty > 0 || harga > 0) upsertSnapshot_(row.id, tgl, qty, avg, harga, '');
+    return row;
+  });
+}
+
+function updateAsetCore_(u, asetRows) {
+  var sh = getSheet_('Aset');
+  var idx = findRowIndex_(sh, u.id);
+  if (idx < 0) throw new Error('Aset tidak ditemukan.');
+  var a = asetRows.filter(function (x) { return x.id === u.id; })[0];
+  var tgl = validDate_(u.tanggal);
+  var qty = u.qty === '' || u.qty == null ? num_(a.qty) : r8_(num_(u.qty));
+  var avg = u.avg_price === '' || u.avg_price == null ? num_(a.avg_price) : num_(u.avg_price);
+  var harga = u.harga === '' || u.harga == null ? num_(a.harga) : num_(u.harga);
+  if (qty < 0 || avg < 0 || harga < 0) throw new Error('Nilai tidak boleh negatif.');
+  var latest = !a.harga_tgl || tgl >= a.harga_tgl;
+  if (latest) {
+    sh.getRange(idx, 7).setValue(qty); sh.getRange(idx, 8).setValue(avg);
+    sh.getRange(idx, 9).setValue(harga); sh.getRange(idx, 10).setValue(tgl);
+  }
+  if (u.nama) sh.getRange(idx, 5).setValue(String(u.nama).trim().substring(0, 60));
+  upsertSnapshot_(u.id, tgl, qty, avg, harga, '');
+  return { id: u.id, qty: qty, avg_price: avg, harga: harga };
+}
+
+/** u = { id, tanggal, harga?, avg_price?, qty?, nama? }: koreksi / update harga & rata-rata (mis. akhir bulan). */
+function updateAset(u) {
+  return withLock_(function () { return updateAsetCore_(u, readAll_('Aset')); });
+}
+
+/** items = [{ id, harga?, avg_price? }, ...] untuk satu tanggal (update akhir bulan sekaligus). */
+function updateAsetBatch(tanggal, items) {
+  return withLock_(function () {
+    var rows = readAll_('Aset'), n = 0;
+    (items || []).forEach(function (it) {
+      updateAsetCore_({ id: it.id, tanggal: tanggal, harga: it.harga, avg_price: it.avg_price }, rows);
+      n++;
+    });
+    return n;
+  });
+}
+
+/**
+ * t = { aset_id, tanggal, tipe:'BELI'|'JUAL', qty, harga, biaya?, pakai_kas?:bool, catatan? }
+ * BELI: avg baru = (qty*avg + nilai + biaya) / qty baru.  JUAL: PnL realized = hasil bersih - qty*avg.
+ */
+function tradeAset(t) {
+  return withLock_(function () {
+    var all = loadAll_();
+    var a = all.aset.filter(function (x) { return x.id === t.aset_id; })[0];
+    if (!a) throw new Error('Aset tidak ditemukan.');
+    if (t.tipe !== 'BELI' && t.tipe !== 'JUAL') throw new Error('Tipe transaksi tidak valid.');
+    var q = r8_(num_(t.qty)), p = num_(t.harga), fee = Math.round(num_(t.biaya));
+    if (q <= 0) throw new Error('Jumlah harus lebih dari 0.');
+    if (p <= 0) throw new Error('Harga harus lebih dari 0.');
+    if (fee < 0) throw new Error('Biaya tidak boleh negatif.');
+    var tgl = validDate_(t.tanggal);
+    var pakai = t.pakai_kas !== false && t.pakai_kas !== 'TIDAK';
+    var qOld = num_(a.qty), avgOld = num_(a.avg_price), gross = Math.round(q * p), qNew, avgNew = avgOld, kas = 0, pnl = 0;
+    if (t.tipe === 'BELI') {
+      var cost = gross + fee;
+      qNew = r8_(qOld + q);
+      avgNew = (qOld * avgOld + cost) / qNew;
+      if (pakai) {
+        kas = -cost;
+        var bal = computeBalances_(all);
+        if (cost > bal.berangkas[a.berangkas]) throw new Error('Saldo bebas ' + a.berangkas + ' tidak cukup (tersedia ' + bal.berangkas[a.berangkas] + ').');
+      }
+    } else {
+      if (q > qOld + 1e-9) throw new Error('Jumlah jual melebihi kepemilikan (' + qOld + ').');
+      var proceeds = gross - fee;
+      qNew = r8_(Math.max(0, qOld - q));
+      pnl = Math.round(proceeds - q * avgOld);
+      if (pakai) kas = proceeds;
+    }
+    var id = uid_('iv');
+    appendRow_('InvTrx', { id: id, tanggal: tgl, aset_id: a.id, tipe: t.tipe, qty: q, harga: p, biaya: fee, kas: kas, pnl: pnl,
+      pakai_kas: pakai ? 'YA' : 'TIDAK', qty_sebelum: qOld, avg_sebelum: avgOld, catatan: String(t.catatan || '').substring(0, 200),
+      dicatat_oleh: user_(), dibuat: nowIso_() });
+    var sh = getSheet_('Aset'), idx = findRowIndex_(sh, a.id);
+    var latest = !a.harga_tgl || tgl >= a.harga_tgl;
+    sh.getRange(idx, 7).setValue(qNew); sh.getRange(idx, 8).setValue(avgNew);
+    if (latest) { sh.getRange(idx, 9).setValue(p); sh.getRange(idx, 10).setValue(tgl); }
+    upsertSnapshot_(a.id, tgl, qNew, avgNew, latest ? p : num_(a.harga), id);
+    return { id: id, qty: qNew, avg_price: avgNew, pnl: pnl, kas: kas };
+  });
+}
+
+/** Batalkan transaksi: hanya yang terbaru pada aset tersebut (mengembalikan qty & rata-rata sebelumnya). */
+function deleteInvTrx(id) {
+  return withLock_(function () {
+    var all = loadAll_();
+    var t = all.inv.filter(function (x) { return x.id === id; })[0];
+    if (!t) throw new Error('Transaksi tidak ditemukan.');
+    var same = all.inv.filter(function (x) { return x.aset_id === t.aset_id; }).sort(function (x, y) { return x.dibuat < y.dibuat ? 1 : -1; });
+    if (same[0].id !== id) throw new Error('Hanya transaksi terakhir pada aset ini yang bisa dibatalkan.');
+    all.inv = all.inv.filter(function (x) { return x.id !== id; });
+    assertNonNegative_(computeBalances_(all));
+    var sh = getSheet_('Aset'), idx = findRowIndex_(sh, t.aset_id);
+    if (idx > 0) { sh.getRange(idx, 7).setValue(num_(t.qty_sebelum)); sh.getRange(idx, 8).setValue(num_(t.avg_sebelum)); }
+    deleteRowsWhere_('InvHarga', function (r) { return r.trx_id === id; });
+    deleteRowsWhere_('InvTrx', function (r) { return r.id === id; });
+    return true;
+  });
+}
+
+function deleteAset(id) {
+  return withLock_(function () {
+    var all = loadAll_();
+    if (!all.aset.some(function (x) { return x.id === id; })) throw new Error('Aset tidak ditemukan.');
+    all.aset = all.aset.filter(function (x) { return x.id !== id; });
+    assertNonNegative_(computeBalances_(all));
+    deleteRowsWhere_('InvTrx', function (r) { return r.aset_id === id; });
+    deleteRowsWhere_('InvHarga', function (r) { return r.aset_id === id; });
+    deleteRowsWhere_('Aset', function (r) { return r.id === id; });
     return true;
   });
 }

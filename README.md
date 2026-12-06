@@ -28,3 +28,16 @@ Ubah jenis pendapatan / kategori pengeluaran lewat sheet **Pengaturan**.
 - Jatuh tempo opsional dengan penanda "N hari lagi" / "Terlambat". Kekayaan bersih = total saldo - hutang pihak luar.
 - Validasi: pinjaman antar berangkas dan cicilan tidak boleh melebihi saldo bebas; pokok cicilan tidak boleh melebihi sisa; hutang yang sudah punya cicilan harus dihapus cicilannya dulu.
 - Sheet `Hutang` dan `CicilanHutang` dibuat otomatis saat pertama dipakai, tanpa perlu menjalankan `setup()` ulang.
+
+## Neraca: Hutang & Investasi
+
+Menu **Neraca** berisi ringkasan kekayaan bersih (kas + investasi + piutang − hutang) dan dua tab: **Hutang** dan **Investasi**.
+
+### Investasi
+- Sheet `Aset`, `InvTrx`, `InvHarga` dibuat otomatis saat pertama dipakai.
+- **Aset baru**: pilih kelas (Saham / Crypto / Obligasi / Lainnya), berangkas pemilik, kode, dan posisi awal (jumlah + harga rata-rata). Posisi awal hanya saldo pembuka, tidak memotong kas.
+- **Beli**: harga rata-rata dihitung ulang `(jumlah lama × avg + nilai beli + fee) / jumlah baru`. **Jual**: PnL terealisasi `(hasil − fee) − jumlah × avg`.
+- Opsi **pakai kas**: beli memotong dan jual menambah saldo bebas berangkas pemilik. Matikan jika dana tidak lewat berangkas.
+- **Update harga** (tombol *Harga*): isi harga pasar terbaru dan koreksi avg untuk semua aset sekaligus, mis. di akhir bulan. Setiap update menyimpan snapshot untuk grafik.
+- PnL belum terealisasi = nilai pasar − modal. Grafik: nilai vs modal per bulan, PnL % per bulan, alokasi per kelas, dan riwayat harga per aset.
+- Hanya transaksi **terakhir** pada sebuah aset yang bisa dibatalkan.
