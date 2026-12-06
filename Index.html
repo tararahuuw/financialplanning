@@ -56,6 +56,7 @@ td.r,th.r{text-align:right}
 .alloc .nm{font-weight:700;display:flex;align-items:center;gap:8px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--c);display:inline-block}
 .alloc input[type=range]{width:100%;accent-color:var(--c);padding:0}
+.alloc .pc{white-space:nowrap}
 .alloc .amt{text-align:right;font-weight:600}
 .form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px}
 .form-row label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
@@ -237,7 +238,7 @@ function renderDash(){
   $('kpis').innerHTML=
    kpi('Pendapatan',rp(s.pendapatan),'pada periode terpilih')+
    kpi('Pengeluaran',rp(s.pengeluaran),'belanja kantong + langsung')+
-   kpi('Selisih (surplus)','<span class="'+(s.selisih<0?'neg':'pos')+'">'+rp(s.selisih)+'</span>','saving rate '+sr)+
+   kpi('Selisih (surplus)',rp(s.selisih),'saving rate '+sr,s.selisih<0?'neg':'pos')+
    kpi('Ditabung ke kantong',rp(s.ditabung),'setor − tarik')+
    kpi('Saldo berangkas (bebas)',rp(s.saldoBebas),'belum dikantongi')+
    kpi('Total di kantong',rp(s.saldoKantong),'seluruh kantong aktif');
@@ -269,14 +270,23 @@ function renderDash(){
 
   $('recent').innerHTML=feedTable(d.aktivitas.slice(0,8),false);
 }
-function kpi(t,v,sub){return '<div class="card kpi"><small>'+t+'</small><b>'+v+'</b><span>'+sub+'</span></div>'}
+function kpi(t,v,sub,cls){return '<div class="card kpi"><small>'+t+'</small><b'+(cls?' class="'+cls+'"':'')+'>'+v+'</b><span>'+sub+'</span></div>'}
 var PAL=['#0f766e','#2563eb','#db2777','#f59e0b','#7c3aed','#0891b2','#dc2626','#65a30d','#ea580c','#475569'];
 function donut(id,obj){
   var k=Object.keys(obj);
   chart(id,{type:'doughnut',data:{labels:k,datasets:[{data:k.map(function(x){return obj[x]}),backgroundColor:PAL}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right'},tooltip:{callbacks:{label:function(c){return c.label+': '+rp(c.parsed)}}}}}});
 }
-function chart(id,cfg){if(S.charts[id])S.charts[id].destroy();S.charts[id]=new Chart($(id),cfg)}
+function chart(id,cfg){
+  var el=$(id);
+  if(S.charts[id]){S.charts[id].destroy();delete S.charts[id]}
+  if(typeof Chart==='undefined'){
+    el.style.display='none';
+    if(!el.nextElementSibling)el.parentNode.insertAdjacentHTML('beforeend','<div class="empty">Grafik tidak bisa dimuat (Chart.js diblokir / offline).</div>');
+    return;
+  }
+  S.charts[id]=new Chart(el,cfg);
+}
 
 /* ===================== feed / riwayat ===================== */
 function feedTable(rows,withDel){
@@ -310,7 +320,7 @@ function initIncomeForm(){
   $('allocs').innerHTML=BER.map(function(id){
     return '<div class="alloc" style="--c:'+bColor(id)+'"><div class="nm"><i class="dot"></i>'+esc(bName(id))+'</div>'+
       '<input type="range" min="0" max="100" step="1" id="r_'+id+'">'+
-      '<div><input type="number" min="0" max="100" step="0.5" id="n_'+id+'" style="width:72px">%</div>'+
+      '<div class="pc"><input type="number" min="0" max="100" step="0.5" id="n_'+id+'" style="width:72px"> %</div>'+
       '<div class="amt" id="a_'+id+'">Rp 0</div></div>';
   }).join('');
   $('presets').innerHTML='<small style="color:var(--mut);align-self:center">Pembagian cepat:</small>'+PRESETS.map(function(p,i){return '<button class="chip" data-i="'+i+'">'+p[0]+'</button>'}).join('')+
