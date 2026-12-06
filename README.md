@@ -1,4 +1,4 @@
-# Financial Planning Alam & Icha (Google Apps Script + Google Sheets)
+# Brankas Keluarga: financial planning Alam & Icha (Google Apps Script + Google Sheets)
 
 Database = Google Sheets. Aplikasi = Apps Script Web App.
 
@@ -20,3 +20,10 @@ Ubah jenis pendapatan / kategori pengeluaran lewat sheet **Pengaturan**.
 - Aksi kantong: **Setor** (berangkas → kantong), **Belanja** (dari kantong), **Tarik** (kantong → berangkas). Ada juga **pengeluaran langsung** dari berangkas.
 - Saldo tidak boleh minus; menghapus transaksi yang membuat saldo minus ditolak.
 - Dashboard: KPI, kartu per berangkas, grafik bulanan, per kategori, per jenis pendapatan, progres target. Filter: periode, berangkas, jenis pendapatan.
+
+## Hutang
+- **Antar berangkas**: mis. Berangkas Keluarga berhutang ke Berangkas Alam. Saldo bebas kreditur berkurang, debitur bertambah. Cicilan membalik arah. Tanpa bunga.
+- **Pihak luar** (bank, exchange crypto, fintech/pinjol, keluarga/teman, lainnya): uang pinjaman bisa masuk ke berangkas (default) atau tidak, mis. cicilan barang. Cicilan = pokok + bunga/biaya; bunga dihitung sebagai pengeluaran (kategori "Bunga & Biaya Pinjaman").
+- Jatuh tempo opsional dengan penanda "N hari lagi" / "Terlambat". Kekayaan bersih = total saldo - hutang pihak luar.
+- Validasi: pinjaman antar berangkas dan cicilan tidak boleh melebihi saldo bebas; pokok cicilan tidak boleh melebihi sisa; hutang yang sudah punya cicilan harus dihapus cicilannya dulu.
+- Sheet `Hutang` dan `CicilanHutang` dibuat otomatis saat pertama dipakai, tanpa perlu menjalankan `setup()` ulang.
