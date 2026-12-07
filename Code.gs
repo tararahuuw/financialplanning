@@ -38,6 +38,7 @@ var HEADERS = {
 };
 var TEXT_COLS = { Pendapatan: [2], Mutasi: [2], Hutang: [2, 10], CicilanHutang: [2], Aset: [10], InvTrx: [2], InvHarga: [2] };
 var KAT_INV = 'Beli Aset Investasi', KAT_JUAL = 'Hasil Jual Aset';
+var KAT_PINJ_OUT = 'Pinjaman ke Berangkas Lain', KAT_PINJ_IN = 'Pinjaman dari Berangkas Lain', KAT_CIL_OUT = 'Cicilan Hutang Antar Berangkas', KAT_CIL_IN = 'Pelunasan Piutang Antar Berangkas';
 var KELAS_ASET = ['Saham', 'Crypto', 'Obligasi', 'Lainnya'];
 var JENIS_KREDITUR = ['Bank', 'Exchange Crypto', 'Fintech / Pinjol', 'Keluarga / Teman', 'Lainnya'];
 var KAT_BUNGA = 'Bunga & Biaya Pinjaman';
@@ -337,6 +338,31 @@ function getDashboard(f) {
     }
   });
 
+  // --- hutang antar berangkas: pinjaman cair = pemasukan debitur & pengeluaran kreditur; cicilan sebaliknya.
+  // Di tampilan "Semua" arus ini saling meniadakan (tetap di keluarga), jadi hanya dihitung per berangkas.
+  var debtInc = { alam: 0, icha: 0, keluarga: 0 }, debtExp = { alam: 0, icha: 0, keluarga: 0 };
+  function flow_(own, amt, isIn, kat, tgl) {
+    if (isIn) debtInc[own] += amt; else debtExp[own] += amt;
+    if (bf !== own) return;
+    var mo = tgl.substring(0, 7);
+    perMonth[mo] = perMonth[mo] || { income: 0, expense: 0, saving: 0 };
+    if (isIn) { totalIncome += amt; perMonth[mo].income += amt; incomeByJenis[kat] = (incomeByJenis[kat] || 0) + amt; }
+    else { totalExpense += amt; perMonth[mo].expense += amt; expenseByKat[kat] = (expenseByKat[kat] || 0) + amt; expenseByBerangkas[own] = (expenseByBerangkas[own] || 0) + amt; }
+  }
+  hut.forEach(function (h) {
+    if (h.kreditur_tipe !== 'berangkas' || !inRange(h.tanggal)) return;
+    var p = num_(h.pokok);
+    flow_(h.debitur, p, true, KAT_PINJ_IN, h.tanggal);
+    flow_(h.kreditur, p, false, KAT_PINJ_OUT, h.tanggal);
+  });
+  cic.forEach(function (c) {
+    var h = hMap[c.hutang_id];
+    if (!h || h.kreditur_tipe !== 'berangkas' || !inRange(c.tanggal)) return;
+    var p = num_(c.pokok), src = c.sumber || h.debitur;
+    flow_(src, p, false, KAT_CIL_OUT, c.tanggal);
+    flow_(h.kreditur, p, true, KAT_CIL_IN, c.tanggal);
+  });
+
   // --- bunga & biaya cicilan = pengeluaran milik berangkas debitur
   var cicF = cic.filter(function (c) {
     var h = hMap[c.hutang_id];
@@ -384,7 +410,7 @@ function getDashboard(f) {
     return {
       id: id, saldoBebas: bal.berangkas[id], saldoKantong: kantongTotal,
       totalSaldo: bal.berangkas[id] + kantongTotal + Math.round(invByB[id]),
-      pendapatanPeriode: inc + saleByB[id], pengeluaranPeriode: expenseByBerangkas[id] || 0,
+      pendapatanPeriode: inc + saleByB[id] + debtInc[id], pengeluaranPeriode: (expenseByBerangkas[id] || 0) + (bf === id ? 0 : debtExp[id]),
       hutang: perB[id].hutang, piutang: perB[id].piutang, investasi: Math.round(invByB[id])
     };
   });
