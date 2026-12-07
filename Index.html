@@ -953,20 +953,17 @@ function asetSheet(){
    '<div class="hint" style="margin:2px 2px 8px"><b>Posisi</b> (jumlah &amp; harga beli rata-rata)</div>'+
    '<div class="row2">'+decInput('aQty','0','Jumlah')+decInput('aAvg','0','Harga rata-rata')+'</div>'+
    '<div class="row2">'+decInput('aHarga','sama dgn avg','Harga sekarang')+'<div class="field"><label for="aDate">Tanggal</label><input class="inp" type="date" id="aDate" value="'+today()+'"></div></div>'+
-   '<div class="prev" id="aPrev"></div><div class="chips" style="margin-top:10px"><button class="chip" id="aOld">Aset lama · jangan potong kas</button></div></div>'+
+   '<div class="prev" id="aPrev"></div></div>'+
    '<div class="sh-foot"><button class="btn primary block" id="aSave" disabled>Simpan aset</button></div>');
   var abal={};S.dash.berangkas.forEach(function(b){abal[b.id]=b.saldoBebas});
-  st.old=false;
   function kasTxt(){var c=Math.round(parseDec($('aQty').value)*parseDec($('aAvg').value)),b=abal[st.ber];
-    $('aPrev').innerHTML=st.old?'<div><span class="mut">Saldo pembuka, kas '+esc(bShort(st.ber))+' tidak berubah</span></div>':
-      '<div><span class="mut">Kas '+esc(bShort(st.ber))+'</span><b>'+rp(b)+'</b></div><div><span class="mut">Dipotong</span><b>−'+rp(c)+'</b></div><div><span class="mut">Sisa</span><b class="'+(c>b?'neg':'')+'">'+rp(b-c)+'</b></div>';
-    $('aOld').classList.toggle('on',st.old)}
+    $('aPrev').innerHTML=c<=0?'':'<div><span class="mut">Kas '+esc(bShort(st.ber))+'</span><b>'+rp(b)+'</b></div><div><span class="mut">Dipotong</span><b>−'+rp(c)+'</b></div><div><span class="mut">Sisa</span><b class="'+(c>b?'neg':'')+'">'+rp(b-c)+'</b></div>'}
   var sat={Saham:'lembar',Crypto:'koin',Obligasi:'unit',Lainnya:'unit'};
-  function paint(){var q=parseDec($('aQty').value),v=parseDec($('aAvg').value);kasTxt();$('aSave').disabled=!$('aKode').value.trim()||(q>0&&v<=0)||(!st.old&&q*v>abal[st.ber])}
-  chipSet('aK',0,function(v){st.kelas=v;$('aSat').value=sat[v]||'unit'});chipSet('aB',0,function(v){st.ber=v;paint()});$('aOld').onclick=function(){st.old=!st.old;paint()};
+  function paint(){var q=parseDec($('aQty').value),v=parseDec($('aAvg').value);kasTxt();$('aSave').disabled=!$('aKode').value.trim()||(q>0&&v<=0)||(q*v>abal[st.ber])}
+  chipSet('aK',0,function(v){st.kelas=v;$('aSat').value=sat[v]||'unit'});chipSet('aB',0,function(v){st.ber=v;paint()});
   ['aKode','aQty','aAvg'].forEach(function(i){$(i).oninput=paint});
   $('aSave').onclick=function(){var btn=this;btn.disabled=true;btn.textContent='Menyimpan…';
-    api('addAset',{berangkas:st.ber,kelas:st.kelas,kode:$('aKode').value,nama:$('aNama').value,satuan:$('aSat').value,tanggal:$('aDate').value,qty:parseDec($('aQty').value),avg_price:parseDec($('aAvg').value),harga:parseDec($('aHarga').value),dari_kas:!st.old})
+    api('addAset',{berangkas:st.ber,kelas:st.kelas,kode:$('aKode').value,nama:$('aNama').value,satuan:$('aSat').value,tanggal:$('aDate').value,qty:parseDec($('aQty').value),avg_price:parseDec($('aAvg').value),harga:parseDec($('aHarga').value),dari_kas:true})
      .then(function(){closeSheet();toast('Aset tersimpan');S.nr='investasi';go('neraca');return reload()}).catch(function(e){btn.disabled=false;btn.textContent='Simpan aset';fail(e)})};
   paint();setTimeout(function(){$('aKode').focus()},300);
 }
