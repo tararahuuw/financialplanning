@@ -589,7 +589,7 @@ function debtPill(){
   var d=S.dash,n=d.neraca;
   if(!(n.hutang>0)&&!(n.investasi>0))return '';
   var bits=(n.investasi>0?'Investasi <b>'+rpC(n.investasi)+'</b>':'')+(n.investasi>0&&n.hutang>0?' · ':'')+(n.hutang>0?'Hutang <b>'+rpC(n.hutang)+'</b>':'');
-  return '<button class="debtpill" data-go="neraca" data-nr="'+(n.hutang>0?'hutang':'investasi')+'"><span>Kekayaan bersih <b>'+rp(n.bersih)+'</b></span><span>'+bits+' ›</span></button>'}
+  return '<button class="debtpill" data-go="neraca" data-nr="'+(n.hutang>0?'hutang':'investasi')+'"><span>Saldo bebas <b>'+rp(d.summary.saldoBebas)+'</b></span><span>'+bits+' ›</span></button>'}
 function kPct(k){return k.target>0?Math.min(100,Math.round(k.saldo/k.target*100)):null}
 function kcard(k){var p=kPct(k);
   return '<button class="kcard rise" data-k="'+esc(k.id)+'" style="--kc:'+esc(k.warna)+'">'+ringSvg(p==null?100:p,k.warna,76,9,p==null?'<span style="color:'+esc(k.warna)+'">'+ic('box',22)+'</span>':p+'%')+
