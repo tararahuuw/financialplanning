@@ -549,7 +549,7 @@ function sparkSvg(vals){
 function renderHome(){
   var d=S.dash,s=d.summary,bs=visibleBer(),total=bs.reduce(function(a,b){return a+b.totalSaldo},0);
   var pos=bs.filter(function(b){return b.totalSaldo>0}),sum=pos.reduce(function(a,b){return a+b.totalSaldo},0)||1;
-  var label=S.F.ber==='all'?'Total kas & kantong':bName(S.F.ber);
+  var label=S.F.ber==='all'?'Total saldo (termasuk investasi)':bName(S.F.ber);
   var tr=(S.trend&&S.trend.bulanan)||[],net=tr.map(function(x){return x.pendapatan-x.pengeluaran});
   var h='<div class="hero rise"><i class="blob b1"></i><i class="blob b2"></i><i class="grain"></i><small class="k"><i></i>'+esc(label)+'</small>'+
     '<div class="total"><span>Rp</span>'+Math.round(total).toLocaleString('id-ID')+'</div>'+
@@ -950,18 +950,21 @@ function asetSheet(){
    '<div class="field"><div class="lb">Milik berangkas</div><div class="chips" id="aB">'+BER.map(function(b){return '<button class="chip'+(b===st.ber?' on':'')+'" data-v="'+b+'">'+esc(bShort(b))+'</button>'}).join('')+'</div></div>'+
    '<div class="row2"><div class="field"><label for="aKode">Kode / simbol</label><input class="inp" id="aKode" maxlength="14" placeholder="BBCA, BTC, ORI023" autocapitalize="characters"></div><div class="field"><label for="aSat">Satuan</label><input class="inp" id="aSat" maxlength="12" value="lembar"></div></div>'+
    '<div class="field"><label for="aNama">Nama (opsional)</label><input class="inp" id="aNama" maxlength="60" placeholder="mis. Bank Central Asia"></div>'+
-   '<div class="hint" style="margin:2px 2px 8px"><b>Posisi awal</b> (jika sudah punya). Ini hanya saldo pembuka, tidak memotong kas berangkas. Untuk pembelian baru, simpan dulu lalu pakai Beli.</div>'+
+   '<div class="hint" style="margin:2px 2px 8px"><b>Posisi</b> (jumlah &amp; harga beli rata-rata)</div>'+
    '<div class="row2">'+decInput('aQty','0','Jumlah')+decInput('aAvg','0','Harga rata-rata')+'</div>'+
-   '<div class="row2">'+decInput('aHarga','sama dgn avg','Harga sekarang')+'<div class="field"><label for="aDate">Tanggal</label><input class="inp" type="date" id="aDate" value="'+today()+'"></div></div></div>'+
+   '<div class="row2">'+decInput('aHarga','sama dgn avg','Harga sekarang')+'<div class="field"><label for="aDate">Tanggal</label><input class="inp" type="date" id="aDate" value="'+today()+'"></div></div>'+
+   '<div class="field"><label class="sw"><input type="checkbox" id="aKas" checked><span class="knob"></span><span class="swt" id="aKasT"></span></label></div></div>'+
    '<div class="sh-foot"><button class="btn primary block" id="aSave" disabled>Simpan aset</button></div>');
+  var abal={};S.dash.berangkas.forEach(function(b){abal[b.id]=b.saldoBebas});
+  function kasTxt(){$('aKasT').innerHTML='Dibeli dari kas berangkas '+esc(bShort(st.ber))+'<small>Saldo bebas '+rp(abal[st.ber])+' dipotong sebesar jumlah × avg. Matikan jika ini hanya saldo pembuka (aset lama).</small>'}
   var sat={Saham:'lembar',Crypto:'koin',Obligasi:'unit',Lainnya:'unit'};
-  function paint(){$('aSave').disabled=!$('aKode').value.trim()||(parseDec($('aQty').value)>0&&parseDec($('aAvg').value)<=0)}
-  chipSet('aK',0,function(v){st.kelas=v;$('aSat').value=sat[v]||'unit'});chipSet('aB',0,function(v){st.ber=v});
+  function paint(){var q=parseDec($('aQty').value),v=parseDec($('aAvg').value);kasTxt();$('aSave').disabled=!$('aKode').value.trim()||(q>0&&v<=0)||($('aKas').checked&&q*v>abal[st.ber])}
+  chipSet('aK',0,function(v){st.kelas=v;$('aSat').value=sat[v]||'unit'});chipSet('aB',0,function(v){st.ber=v;paint()});$('aKas').onchange=paint;
   ['aKode','aQty','aAvg'].forEach(function(i){$(i).oninput=paint});
   $('aSave').onclick=function(){var btn=this;btn.disabled=true;btn.textContent='Menyimpan…';
-    api('addAset',{berangkas:st.ber,kelas:st.kelas,kode:$('aKode').value,nama:$('aNama').value,satuan:$('aSat').value,tanggal:$('aDate').value,qty:parseDec($('aQty').value),avg_price:parseDec($('aAvg').value),harga:parseDec($('aHarga').value)})
+    api('addAset',{berangkas:st.ber,kelas:st.kelas,kode:$('aKode').value,nama:$('aNama').value,satuan:$('aSat').value,tanggal:$('aDate').value,qty:parseDec($('aQty').value),avg_price:parseDec($('aAvg').value),harga:parseDec($('aHarga').value),dari_kas:$('aKas').checked})
      .then(function(){closeSheet();toast('Aset tersimpan');S.nr='investasi';go('neraca');return reload()}).catch(function(e){btn.disabled=false;btn.textContent='Simpan aset';fail(e)})};
-  setTimeout(function(){$('aKode').focus()},300);
+  paint();setTimeout(function(){$('aKode').focus()},300);
 }
 
 /* sheet: beli / jual */
